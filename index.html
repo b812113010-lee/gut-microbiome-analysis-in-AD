@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>16S 腸道菌相分析與阿茲海默症預測平台 | Zhuang et al. (2018)</title>
+  <meta name="description" content="整合 R phyloseq 16S 腸道微生物菌相分析、Random Forest 機器學習與瀏覽器端 ONNX Runtime Web 互動式預測之生物醫學工程研究網站（PRJNA554111）。" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand">
+        <span class="brand-badge">PRJNA554111 &bull; 16S rRNA</span>
+        <div class="brand-text">
+          <strong>腸道菌相與阿茲海默症研究平台</strong>
+          <span>生物資訊分析 &times; ONNX Random Forest 互動系統</span>
+        </div>
+      </div>
+      <nav class="main-nav" aria-label="主導覽列">
+        <button class="nav-btn active" data-page="home">1. 研究總覽</button>
+        <button class="nav-btn" data-page="microbiome">2. 菌相分析</button>
+        <button class="nav-btn" data-page="ml">3. 機器學習</button>
+        <button class="nav-btn nav-btn-accent" data-page="predict">4. 互動式預測</button>
+        <button class="nav-btn" data-page="references">5. 文獻與限制</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- PAGE 1: HOME & STUDY OVERVIEW -->
+    <section id="page-home" class="page-section active">
+      <div class="hero-card">
+        <div class="hero-eyebrow">生物醫學工程專題 &bull; 公開 16S rRNA 腸道微生物研究資料集</div>
+        <h1>阿茲海默症患者腸道微生物菌相分析與 Random Forest 互動預測網站</h1>
+        <p class="hero-lead">
+          本網站以 <strong>Zhuang et al. (2018)</strong> 發表於 <em>Journal of Alzheimer's Disease</em> 之公開糞便 16S rRNA 定序資料（n = 86：AD 43 例、Control 43 例）為基礎，整合 <code>R / phyloseq</code> 微生物菌相統計分析與瀏覽器端 <code>ONNX Runtime Web</code> Random Forest 即時模型推論。
+        </p>
+        <div class="hero-actions">
+          <button class="btn btn-primary" data-goto="predict">進入互動式 ONNX 預測模擬器 &rarr;</button>
+          <button class="btn btn-secondary" data-goto="microbiome">查看菌相分析結果</button>
+          <button class="btn btn-ghost" data-goto="ml">檢視機器學習模型評估</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid" id="home-kpis">
+        <div class="kpi-card">
+          <div class="kpi-label">總樣本數（每名受試者 1 份糞便檢體）</div>
+          <div class="kpi-value" id="kpi-total-samples">86</div>
+          <div class="kpi-sub">AD 患者 43 例 &bull; 健康對照組 Control 43 例</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">總定序序列數（Sequencing Reads）</div>
+          <div class="kpi-value" id="kpi-total-reads">1,659,376</div>
+          <div class="kpi-sub" id="kpi-read-range">中位數 18,533 reads / 樣本</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">微生物分類解析度</div>
+          <div class="kpi-value" id="kpi-otu-count">6,208 OTUs</div>
+          <div class="kpi-sub" id="kpi-tax-summary">19 門 (Phyla) &bull; 118 科 &bull; 337 屬</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">機器學習特徵維度</div>
+          <div class="kpi-value" id="kpi-ml-features">123 個菌屬</div>
+          <div class="kpi-sub">嚴格排除所有 Sim_* 虛擬臨床欄位</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <article class="card">
+          <h2>阿茲海默症介紹與研究背景</h2>
+          <p>
+            阿茲海默症（Alzheimer's Disease, AD）是一種進行性神經退化疾病，臨床上以認知功能退化、類澱粉蛋白（amyloid-&beta;）沉積與神經發炎為主要特徵。近年「腸腦軸（Gut&ndash;Brain Axis）」研究探討人類腸道微生物菌相的組成變化是否與神經發炎及神經退化病理歷程相關。
+          </p>
+          <p>
+            在原始論文 <strong>Zhuang et al. (2018)</strong> 中，研究團隊收集 43 位阿茲海默症患者與 43 位年齡與性別相近之健康對照者的糞便檢體，透過 Illumina MiSeq 16S rRNA 擴增子定序（BioProject：<code>PRJNA554111</code>）比較兩組腸道菌相。原論文指出 AD 患者與對照組在整體腸道菌相組成與部分特定分類群（如 Bacteroidetes、Actinobacteria、Ruminococcaceae、Lachnospiraceae 及 Selenomonadaceae）存在適度差異，為後續微生物組成分析與分類建模提供實證基礎。
+          </p>
+          <div class="callout callout-info">
+            <strong>科學資料驗證規範：</strong> 本網站所有統計檢定、圖表數值與模型表現皆直接來自 4 份公開 CSV 真實運算結果。資料表內包含的 15 個 <code>Sim_*</code> 模擬臨床欄位，以及 <code>Age</code>、<code>Sex</code>、<code>SampleID</code>、<code>SubjectID</code>，皆已嚴格排除於模型特徵之外。
+          </div>
+        </article>
+
+        <article class="card">
+          <h2>研究目標與實驗設計</h2>
+          <ul class="clean-list">
+            <li><strong>目標一 — 資料驗證與稽核：</strong> 檢查 OTU 與 Taxonomy ID 對應、Sample ID 與 Metadata 一致性、缺失值與稀疏度，並保留原始 <code>OTU_ID</code>。</li>
+            <li><strong>目標二 — R / phyloseq 菌相分析：</strong> 以原始計數計算 Alpha 多樣性，以相對豐度進行 Bray-Curtis PCoA、PERMANOVA、Beta Dispersion 與 Phylum / Family / Genus 組成比較。</li>
+            <li><strong>目標三 — Random Forest 機器學習：</strong> 僅使用 123 個 Genus-level 相對豐度建立分類模型，透過分層 80/20 切分與訓練集內 5 折交叉驗證避免資料洩漏。</li>
+            <li><strong>目標四 — 瀏覽器端 ONNX 部署：</strong> 使用 <code>skl2onnx</code> 轉換模型，透過 <code>ONNX Runtime Web</code> 在靜態網頁端直接進行即時互動推論。</li>
+          </ul>
+          <div class="source-box">
+            <h3>原始論文研究來源</h3>
+            <p><strong>Gut Microbiota is Altered in Patients with Alzheimer's Disease</strong></p>
+            <p>Zhuang et al. (2018) &bull; <em>Journal of Alzheimer's Disease</em>, 63(4), 1337&ndash;1346</p>
+            <div class="link-pills">
+              <a href="https://pubmed.ncbi.nlm.nih.gov/29758946/" target="_blank" rel="noopener noreferrer">PubMed: 29758946</a>
+              <a href="https://www.ncbi.nlm.nih.gov/bioproject/PRJNA554111" target="_blank" rel="noopener noreferrer">NCBI BioProject: PRJNA554111</a>
+              <a href="https://doi.org/10.3233/JAD-180176" target="_blank" rel="noopener noreferrer">DOI: 10.3233/JAD-180176</a>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <div class="grid-2">
+        <article class="card">
+          <h2>樣本分佈與公開人口學資訊</h2>
+          <p class="card-subtitle">驗證自 <code>sample_data_public.csv</code>（n = 86，每位受試者僅 1 份糞便檢體）。</p>
+          <div class="chart-wrap chart-sm">
+            <canvas id="chart-home-cohort"></canvas>
+          </div>
+          <div class="mini-stats" id="home-demographics-summary"></div>
+        </article>
+
+        <article class="card">
+          <h2>端到端可重現分析流程（Workflow）</h2>
+          <div class="workflow-steps">
+            <div class="wf-step">
+              <span class="wf-num">01</span>
+              <div>
+                <strong>原始資料驗證</strong>
+                <p>自動核對 <code>otu_table.csv</code>、<code>taxonomy.csv</code>、<code>sample_data_public.csv</code> 與 <code>AD_ml_table.csv</code>，確認零缺失與 ID 100% 配對。</p>
+              </div>
+            </div>
+            <div class="wf-step">
+              <span class="wf-num">02</span>
+              <div>
+                <strong>R / phyloseq 微生物分析</strong>
+                <p>保留原始計數計算 Alpha 多樣性；轉換相對豐度分析 Bray-Curtis PCoA、PERMANOVA 與各層級菌相組成。</p>
+              </div>
+            </div>
+            <div class="wf-step">
+              <span class="wf-num">03</span>
+              <div>
+                <strong>Python Random Forest 訓練</strong>
+                <p>分層 80/20 切分（seed = 42）、訓練集內 5 折 CV 調參、保留獨立測試集評估並提取 Top 10 重要菌屬。</p>
+              </div>
+            </div>
+            <div class="wf-step">
+              <span class="wf-num">04</span>
+              <div>
+                <strong>ONNX 靜態網頁部署</strong>
+                <p>透過 <code>skl2onnx</code> 轉換並驗證與 Python 推論完全一致（最大誤差 &lt; 4&times;10<sup>&minus;7</sup>），於瀏覽器端即時運行。</p>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- PAGE 2: MICROBIOME ANALYSIS -->
+    <section id="page-microbiome" class="page-section">
+      <div class="section-header">
+        <h1>16S rRNA 腸道微生物菌相分析（R &amp; phyloseq）</h1>
+        <p>
+          所有多樣性指標、排序座標與分類群統計皆使用 <code>phyloseq</code>、<code>vegan</code> 與 <code>ggplot2</code> 直接自原始資料計算。
+          <strong>註：</strong> 本公開資料未提供演化樹檔案，因此未虛構或執行 Phylogenetic Tree、UniFrac 或 Faith's PD 分析。
+        </p>
+      </div>
+
+      <!-- Alpha Diversity -->
+      <article class="card">
+        <div class="card-header-flex">
+          <div>
+            <h2>Alpha 多樣性分析（樣本內豐富度與均勻度）</h2>
+            <p class="card-subtitle">以未標準化原始 OTU 計數（<code>ps_raw</code>）計算；採用雙尾 Wilcoxon 秩和檢定比較 AD 與 Control。</p>
+          </div>
+          <div class="view-toggle" data-target="alpha">
+            <button class="toggle-btn active" data-mode="interactive">互動式圖表</button>
+            <button class="toggle-btn" data-mode="rplot">R ggplot2 盒鬚圖</button>
+          </div>
+        </div>
+        <div class="interactive-panel" id="panel-alpha-interactive">
+          <div class="grid-2-uneven">
+            <div class="chart-wrap">
+              <canvas id="chart-alpha-diversity"></canvas>
+            </div>
+            <div>
+              <table class="data-table" id="table-alpha-stats">
+                <thead>
+                  <tr>
+                    <th>多樣性指標</th>
+                    <th>Control（Mean &plusmn; SD）</th>
+                    <th>AD（Mean &plusmn; SD）</th>
+                    <th>Wilcoxon <em>p</em></th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+              <div class="interpretation-box" id="interp-alpha">
+                <strong>科學解釋：</strong> Observed Features、Shannon 指數與 Simpson 指數在 AD 組（n = 43）與對照組（n = 43）之間均未達統計顯著差異（所有 <em>p</em> &gt; 0.74），顯示兩組受試者腸道菌相的整體豐富度與均勻度相近，組間差異並非源於整體物種多樣性的大幅崩解。
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="rplot-panel hidden" id="panel-alpha-rplot">
+          <img src="assets/plots/alpha_diversity_boxplot.png" alt="R ggplot2 Alpha 多樣性盒鬚圖" class="r-figure" />
+        </div>
+      </article>
+
+      <!-- Beta Diversity -->
+      <article class="card">
+        <div class="card-header-flex">
+          <div>
+            <h2>Beta 多樣性與排序分析（Bray-Curtis 相異度）</h2>
+            <p class="card-subtitle">包含 PCoA 排序圖、PERMANOVA（<code>adonis2</code>, 999 次置換）與組內離散度檢定（<code>betadisper</code>）。</p>
+          </div>
+          <div class="view-toggle" data-target="beta">
+            <button class="toggle-btn active" data-mode="interactive">互動式 PCoA</button>
+            <button class="toggle-btn" data-mode="rplot">R PCoA 與離散度圖</button>
+          </div>
+        </div>
+        <div class="interactive-panel" id="panel-beta-interactive">
+          <div class="grid-2-uneven">
+            <div class="chart-wrap chart-lg">
+              <canvas id="chart-beta-pcoa"></canvas>
+            </div>
+            <div>
+              <div class="stat-cards-stack" id="beta-stat-cards"></div>
+              <div class="interpretation-box">
+                <strong>科學解釋：</strong> Bray-Curtis PCoA 顯示 AD 與 Control 兩組樣本分佈高度重疊（Axis 1 解釋變異 3.69%，Axis 2 為 3.01%）。PERMANOVA 檢定顯示疾病分組僅解釋不到 1% 的整體群落變異（R&sup2; = 0.0099, F = 0.843, <em>p</em> = 0.977），Beta Dispersion 顯示兩組組內離散度無顯著差異（F = 0.521, <em>p</em> = 0.462），代表個體間菌相異質性遠大於全局群落位移。
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="rplot-panel hidden" id="panel-beta-rplot">
+          <div class="grid-2">
+            <img src="assets/plots/beta_pcoa_bray.png" alt="Bray-Curtis PCoA 圖" class="r-figure" />
+            <img src="assets/plots/beta_dispersion.png" alt="Beta Dispersion 盒鬚圖" class="r-figure" />
+          </div>
+        </div>
+      </article>
+
+      <!-- Phylum & Family Composition -->
+      <div class="grid-2">
+        <article class="card">
+          <div class="card-header-flex">
+            <div>
+              <h2>門層級菌相組成（Phylum Composition）</h2>
+              <p class="card-subtitle">AD 與 Control 組內平均相對豐度（%）。</p>
+            </div>
+            <div class="view-toggle" data-target="phylum">
+              <button class="toggle-btn active" data-mode="interactive">互動圖表</button>
+              <button class="toggle-btn" data-mode="rplot">86 樣本堆疊長條圖</button>
+            </div>
+          </div>
+          <div class="interactive-panel" id="panel-phylum-interactive">
+            <div class="chart-wrap">
+              <canvas id="chart-phylum-comp"></canvas>
+            </div>
+            <div class="interpretation-box">
+              <strong>科學解釋：</strong> 兩組皆以 <em>Bacillota</em>（Control：69.5%、AD：67.7%）為最主要菌門，其次為 <em>Pseudomonadota</em>（AD：14.8%、Control：11.8%）與 <em>Bacteroidota</em>（Control：12.9%、AD：8.8%），並伴隨較低比例之 <em>Actinomycetota</em> 與 <em>Verrucomicrobiota</em>。
+            </div>
+          </div>
+          <div class="rplot-panel hidden" id="panel-phylum-rplot">
+            <img src="assets/plots/phylum_stacked_bar.png" alt="86 樣本門層級堆疊長條圖" class="r-figure" />
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-header-flex">
+            <div>
+              <h2>前十大優勢菌科（Top 10 Families）</h2>
+              <p class="card-subtitle">依全體樣本平均相對豐度（%）排序比較。</p>
+            </div>
+            <div class="view-toggle" data-target="family">
+              <button class="toggle-btn active" data-mode="interactive">互動圖表</button>
+              <button class="toggle-btn" data-mode="rplot">R 原圖</button>
+            </div>
+          </div>
+          <div class="interactive-panel" id="panel-family-interactive">
+            <div class="chart-wrap">
+              <canvas id="chart-family-comp"></canvas>
+            </div>
+            <div class="interpretation-box">
+              <strong>科學解釋：</strong> <em>Lachnospiraceae</em>（Control：28.8%、AD：22.5%）、<em>Ruminococcaceae</em>（AD：20.5%、Control：13.6%）、<em>Enterobacteriaceae</em>（AD：13.5%、Control：11.4%）與 <em>Bacteroidaceae</em>（Control：10.4%、AD：4.2%）為腸道中最具代表性的主要菌科。
+            </div>
+          </div>
+          <div class="rplot-panel hidden" id="panel-family-rplot">
+            <img src="assets/plots/family_composition.png" alt="前十大優勢菌科比較圖" class="r-figure" />
+          </div>
+        </article>
+      </div>
+
+      <!-- Top 10 Genera & Heatmap & Differential Table -->
+      <article class="card">
+        <div class="card-header-flex">
+          <div>
+            <h2>前十大優勢菌屬與 AD vs Control 比較（Genus &amp; Heatmap）</h2>
+            <p class="card-subtitle">由 <code>phyloseq</code> 彙總至 Genus 層級計算（n = 86）；可切換檢視 R 盒鬚圖與前 20 菌屬熱圖。</p>
+          </div>
+          <div class="view-toggle" data-target="genus">
+            <button class="toggle-btn active" data-mode="interactive">互動長條圖與檢定表</button>
+            <button class="toggle-btn" data-mode="rplot">R 盒鬚圖與 Top 20 熱圖</button>
+          </div>
+        </div>
+        <div class="interactive-panel" id="panel-genus-interactive">
+          <div class="grid-2-uneven">
+            <div class="chart-wrap chart-lg">
+              <canvas id="chart-top10-genera"></canvas>
+            </div>
+            <div>
+              <h3>差異豐度檢定摘要（Wilcoxon Rank-Sum）</h3>
+              <div class="table-scroll">
+                <table class="data-table" id="table-genus-diff">
+                  <thead>
+                    <tr>
+                      <th>菌屬（Genus）</th>
+                      <th>AD 平均</th>
+                      <th>Control 平均</th>
+                      <th>原始 <em>p</em> 值</th>
+                      <th>BH FDR</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+              <div class="interpretation-box">
+                <strong>科學解釋：</strong> 雖然 <em>Enterocloster</em>（<em>p</em> = 0.0021）、<em>[Ruminococcus] gnavus group</em>（<em>p</em> = 0.0067）、<em>Incertae Sedis</em>（<em>p</em> = 0.0184）與 <em>Bacteroides</em>（<em>p</em> = 0.0197）在未校正檢定下呈現組間差異趨勢，但在針對全體 337 個菌屬進行 Benjamini&ndash;Hochberg FDR 多重檢定校正後均未達顯著水準（FDR &ge; 0.55）。
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="rplot-panel hidden" id="panel-genus-rplot">
+          <div class="grid-2">
+            <img src="assets/plots/top10_genera_boxplot.png" alt="前十大菌屬盒鬚圖" class="r-figure" />
+            <img src="assets/plots/genus_heatmap.png" alt="前二十大菌屬熱圖" class="r-figure" />
+          </div>
+          <p class="caption-note">左圖：前十大優勢菌屬在兩組中的樣本分佈盒鬚圖。右圖：前二十大菌屬經 log10 轉換後於全體 86 個樣本之相對豐度熱圖。</p>
+        </div>
+      </article>
+    </section>
+
+    <!-- PAGE 3: MACHINE LEARNING -->
+    <section id="page-ml" class="page-section">
+      <div class="section-header">
+        <h1>Random Forest 機器學習建模與評估</h1>
+        <p>
+          使用 <code>scikit-learn</code> 與 <code>AD_ml_table.csv</code> 中的全部 <strong>123 個菌屬相對豐度特徵</strong>（<code>g__*</code>）進行訓練。嚴格遵守無資料洩漏原則：排除 <code>SampleID</code>、<code>SubjectID</code>、<code>Age</code>、<code>Sex</code> 及全數 15 個 <code>Sim_*</code> 虛擬欄位，超參數調整僅在 80% 訓練集內進行。
+        </p>
+      </div>
+
+      <div class="kpi-grid" id="ml-kpis"></div>
+
+      <div class="grid-2">
+        <article class="card">
+          <h2>建模流程與防資料洩漏設計</h2>
+          <ul class="clean-list">
+            <li><strong>輸入特徵與目標：</strong> 123 個 <code>g__*</code> Genus 相對豐度；目標變數為 <code>Group</code>（Control = 0, AD = 1）。不混入 OTU 特徵與臨床模擬欄位。</li>
+            <li><strong>分層訓練 / 測試切分：</strong> 80% 訓練集（n = 68：34 AD, 34 Control）/ 20% 獨立測試集（n = 18：9 AD, 9 Control），固定隨機種子 <code>random_state = 42</code>，受試者零重疊。</li>
+            <li><strong>訓練集交叉驗證調參：</strong> 5 折分層交叉驗證（<code>GridSearchCV</code>，評估指標 <code>roc_auc</code>），最佳超參數為：<code id="ml-best-params">載入中...</code>。</li>
+            <li><strong>訓練集 5-Fold CV ROC-AUC：</strong> <span id="ml-cv-auc">0.6823 &plusmn; 0.1637</span>。</li>
+            <li><strong>最終部署模型：</strong> 保留獨立測試集評估結果後，以選定超參數於全體 86 筆樣本重新訓練部署用 Random Forest 模型並匯出 ONNX（<code>zipmap=False</code>）。</li>
+          </ul>
+          <div class="callout callout-success" id="onnx-verify-banner">
+            <strong>Python &harr; ONNX 一致性驗證通過：</strong> 測試全體 86 筆樣本，類別預測一致率 100%，最大機率誤差 3.93&times;10<sup>&minus;7</sup>。
+          </div>
+        </article>
+
+        <article class="card">
+          <h2>獨立測試集 ROC 曲線與混淆矩陣</h2>
+          <p class="card-subtitle">嚴格評估於未參與調參之 20% 獨立測試集（n = 18）。</p>
+          <div class="grid-2-inner">
+            <div class="chart-wrap">
+              <canvas id="chart-ml-roc"></canvas>
+            </div>
+            <div>
+              <h3>混淆矩陣（測試集 n = 18）</h3>
+              <table class="cm-table" id="table-cm">
+                <thead>
+                  <tr>
+                    <th></th>
+                    <th>預測：Control</th>
+                    <th>預測：AD</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+              <div class="interpretation-box">
+                <strong>誠實評估說明：</strong> 雖然模型在訓練集 5 折交叉驗證取得 ROC-AUC = 0.682，但在僅含 18 筆樣本的獨立測試集上，Accuracy 為 38.9%、ROC-AUC 為 0.383（低於 50.0% 多數類別基準線）。此落差真實反映出小樣本（n = 86）、高維度稀疏菌相資料的高度變異性，也證明了為何不能直接用於臨床診斷。
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <article class="card">
+        <div class="card-header-flex">
+          <div>
+            <h2>Top 10 重要菌屬（Random Forest 特徵重要性）</h2>
+            <p class="card-subtitle">由實際訓練完成的 Random Forest 模型自動提取，並即時同步至「互動式預測」頁面的 10 個控制滑桿。</p>
+          </div>
+          <div class="view-toggle" data-target="fi">
+            <button class="toggle-btn active" data-mode="interactive">互動長條圖與表格</button>
+            <button class="toggle-btn" data-mode="rplot">Python Matplotlib 原圖</button>
+          </div>
+        </div>
+        <div class="interactive-panel" id="panel-fi-interactive">
+          <div class="grid-2-uneven">
+            <div class="chart-wrap chart-lg">
+              <canvas id="chart-ml-importance"></canvas>
+            </div>
+            <div>
+              <table class="data-table" id="table-top10-importance">
+                <thead>
+                  <tr>
+                    <th>排名</th>
+                    <th>菌屬名稱（Genus）</th>
+                    <th>重要性分數</th>
+                    <th>AD 平均</th>
+                    <th>Control 平均</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+              <div class="callout callout-warning">
+                <strong>方法學提醒：</strong> Feature Importance 僅代表 Random Forest 在分類決策樹分裂時依賴該菌屬的程度，<strong>並不代表該菌種導致阿茲海默症，亦不具備臨床診斷價值</strong>。
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="rplot-panel hidden" id="panel-fi-rplot">
+          <img src="assets/plots/ml_top10_feature_importance.png" alt="Top 10 特徵重要性長條圖" class="r-figure" />
+        </div>
+      </article>
+    </section>
+
+    <!-- PAGE 4: INTERACTIVE PREDICTION -->
+    <section id="page-predict" class="page-section">
+      <div class="disclaimer-banner" role="alert">
+        <span class="disclaimer-icon">&#9888;</span>
+        <div>
+          <strong>This tool is an academic research simulation, not a clinical diagnostic system.（本工具僅為學術研究模擬，非臨床診斷系統。）</strong><br />
+          本模型僅基於小規模單中心公開資料集（n = 86）訓練，尚未經過獨立外部驗證，獨立測試集 ROC-AUC 為 0.383，<strong>不可用於任何臨床診斷或醫療決策</strong>。
+        </div>
+      </div>
+
+      <div class="section-header">
+        <h1>互動式腸道菌相預測模擬器（ONNX Runtime Web）</h1>
+        <p>
+          下方 <strong>Top 10 菌屬滑桿</strong> 係由已訓練模型自動讀取。當您調整數值並按下預測時，其餘 <strong>113 個菌屬</strong> 會自動以訓練資料集平均相對豐度為參考基準進行等比例縮放，組合成完整的 123 維特徵向量並維持訓練時的特徵順序，於您的瀏覽器端真正執行 ONNX Random Forest 模型計算。
+        </p>
+      </div>
+
+      <div class="predict-layout">
+        <!-- Left: Controls & Sliders -->
+        <div class="card">
+          <div class="predict-toolbar">
+            <div>
+              <h2>Top 10 重要菌屬相對豐度調整</h2>
+              <div class="mode-badge" id="sim-mode-badge">正在初始化 ONNX 模型...</div>
+            </div>
+            <div class="btn-group">
+              <button class="btn btn-primary" id="btn-predict">Predict 執行預測</button>
+              <button class="btn btn-secondary" id="btn-reset">Reset 重設</button>
+              <button class="btn btn-ad" id="btn-load-ad">Load AD Example 載入 AD 實例</button>
+              <button class="btn btn-ctrl" id="btn-load-ctrl">Load Control Example 載入對照實例</button>
+            </div>
+          </div>
+
+          <div id="sim-error-box" class="callout callout-error hidden"></div>
+
+          <div class="composition-meter">
+            <div class="meter-row">
+              <span>Top 10 使用者調整總和：<strong id="meter-top10">0.00%</strong></span>
+              <span>其餘 113 菌屬縮放總和：<strong id="meter-rest">0.00%</strong></span>
+              <span>完整 123 菌屬輸入總和：<strong id="meter-total">0.00%</strong></span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill-top10" id="bar-top10"></div>
+              <div class="progress-fill-rest" id="bar-rest"></div>
+            </div>
+          </div>
+
+          <div class="sliders-grid" id="sliders-container">
+            <!-- Dynamically populated from model/model_metadata.json -->
+          </div>
+        </div>
+
+        <!-- Right: ONNX Output & Interpretation -->
+        <div class="card predict-results-card">
+          <h2>ONNX 模型真實預測結果</h2>
+          <p class="card-subtitle">由瀏覽器端 <code>onnxruntime-web</code> 即時運算 <code>model/ad_rf_model.onnx</code> 輸出。</p>
+
+          <div class="pred-class-box" id="pred-class-box">
+            <div class="pred-label-sm">預測類別（Predicted Class）</div>
+            <div class="pred-class-value" id="pred-class-value">&mdash;</div>
+            <div class="pred-meta" id="pred-meta-info">請調整滑桿後點擊「Predict 執行預測」，或載入真實研究樣本。</div>
+          </div>
+
+          <div class="prob-cards">
+            <div class="prob-card prob-ad">
+              <span>AD 預測機率（AD Probability）</span>
+              <strong id="prob-ad-val">&mdash;</strong>
+            </div>
+            <div class="prob-card prob-ctrl">
+              <span>對照組機率（Control Probability）</span>
+              <strong id="prob-ctrl-val">&mdash;</strong>
+            </div>
+          </div>
+
+          <div class="chart-wrap chart-sm">
+            <canvas id="chart-pred-prob"></canvas>
+          </div>
+
+          <div class="interpretation-box" id="pred-interpretation">
+            <strong>預測結果解讀：</strong> 準備完成。您可自由拖動 Top 10 菌屬滑桿，或點擊上方按鈕載入 <code>AD_ml_table.csv</code> 中的真實樣本並重新計算。
+          </div>
+
+          <div class="callout callout-info">
+            <strong>情境模擬假設說明：</strong> 調整 Top 10 滑桿屬於「固定其餘 113 個菌屬為等比例縮放之訓練平均參考值」的<strong>假設性情境模擬（Hypothetical Scenario Simulation）</strong>，並非真實人體檢體的完整重建。點擊 <em>Load AD Example</em> 或 <em>Load Control Example</em> 時，則會直接載入該真實檢體完整的 123 維菌相數據，直到您手動修改滑桿為止。
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE 5: REFERENCES & LIMITATIONS -->
+    <section id="page-references" class="page-section">
+      <div class="section-header">
+        <h1>參考文獻、處理方法與科學限制</h1>
+        <p>完整研究來源資訊、生資與機器學習方法說明，以及模型與資料集限制聲明。</p>
+      </div>
+
+      <div class="grid-2">
+        <article class="card">
+          <h2>原始研究論文與公開資料庫</h2>
+          <div class="citation-block">
+            <p class="citation-title">Gut Microbiota is Altered in Patients with Alzheimer's Disease</p>
+            <p><strong>作者：</strong> Zhuang ZQ, Shen LL, Li WW, Fu X, Zeng F, Gui L, L&uuml; Y, Cai M, Zhu C, Tan YL, Zheng P, Li HY, Zhu J, Zhou HD, Bu XL, Wang YJ (Zhuang et al.)</p>
+            <p><strong>發表年份：</strong> 2018</p>
+            <p><strong>期刊：</strong> <em>Journal of Alzheimer's Disease</em>, Volume 63(4), pp. 1337&ndash;1346</p>
+            <p><strong>PMID：</strong> 29758946 &bull; <strong>DOI：</strong> 10.3233/JAD-180176 &bull; <strong>NCBI BioProject：</strong> PRJNA554111</p>
+            <p><strong>樣本與方法：</strong> 86 份糞便檢體（43 位 AD 患者、43 位健康對照組），16S rRNA 定序（Illumina MiSeq）。</p>
+          </div>
+          <div class="link-pills">
+            <a href="https://pubmed.ncbi.nlm.nih.gov/29758946/" target="_blank" rel="noopener noreferrer">前往 PubMed 頁面</a>
+            <a href="https://www.ncbi.nlm.nih.gov/bioproject/PRJNA554111" target="_blank" rel="noopener noreferrer">前往 NCBI BioProject</a>
+            <a href="https://doi.org/10.3233/JAD-180176" target="_blank" rel="noopener noreferrer">前往 DOI 原文連結</a>
+          </div>
+        </article>
+
+        <article class="card">
+          <h2>資料處理方法與技術架構</h2>
+          <ul class="clean-list">
+            <li><strong>微生物分析（R）：</strong> 使用 <code>phyloseq</code> (v1.58)、<code>vegan</code> (v2.7) 與 <code>ggplot2</code> (v4.0)。保留原始 <code>OTU_ID</code> 與原始計數供 Alpha 多樣性計算；轉換相對豐度執行 Bray-Curtis PCoA、PERMANOVA（999 次置換）、Beta Dispersion 及 Phylum/Family/Genus 彙總。</li>
+            <li><strong>機器學習（Python）：</strong> 使用 <code>pandas</code> 與 <code>scikit-learn</code>。嚴格排除 <code>SampleID</code>、<code>SubjectID</code>、<code>Age</code>、<code>Sex</code> 及全數 15 個 <code>Sim_*</code> 欄位；採分層 80/20 切分（seed = 42）與訓練集內 5 折交叉驗證調參。</li>
+            <li><strong>瀏覽器部署（ONNX）：</strong> 透過 <code>skl2onnx</code>（設定 <code>zipmap=False</code>）匯出 123 維特徵 Random Forest 模型 <code>model/ad_rf_model.onnx</code>，並由 <code>onnxruntime-web</code> 於使用者端直接執行推論，無需任何後端伺服器。</li>
+          </ul>
+        </article>
+      </div>
+
+      <div class="grid-2">
+        <article class="card">
+          <h2>研究與模型限制（Limitations）</h2>
+          <ul class="clean-list">
+            <li><strong>樣本數有限（n = 86）：</strong> 在僅 68 筆訓練樣本與 123 個高稀疏度菌屬特徵（零值比例 55.2%）下，模型於不同切分間變異極大（訓練集 5 折 CV ROC-AUC = 0.682 &plusmn; 0.164；獨立測試集 ROC-AUC = 0.383）。</li>
+            <li><strong>缺乏獨立外部驗證：</strong> 尚未跨地區、跨飲食習慣或不同定序批次進行外部世代驗證。</li>
+            <li><strong>高度個體差異：</strong> 整體 Bray-Curtis PERMANOVA 未達顯著分群（R&sup2; = 0.0099, <em>p</em> = 0.977），且單一菌屬差異在 BH FDR 校正後皆未達顯著。</li>
+            <li><strong>無演化樹資料：</strong> 因缺乏可用演化樹，未執行 UniFrac 與 Faith's PD 分析。</li>
+            <li><strong>組成型資料限制：</strong> 16S 相對豐度僅反映比例關係，非腸道內細菌的絕對定量濃度。</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <h2>倫理與學術使用聲明</h2>
+          <p>
+            本網站僅作為生物醫學工程專題研究、可重現生物資訊流程示範與教育展示用途，所分析之序列與分組資訊皆源自去識別化之公開學術資料庫（BioProject <code>PRJNA554111</code>）。
+          </p>
+          <p>
+            網站內建之 Random Forest 分類模型與互動式預測模擬器<strong>僅供學術模擬研究使用，並非醫療器材或臨床診斷系統</strong>，切勿將其輸出作為阿茲海默症或任何疾病之篩檢、診斷或治療依據。
+          </p>
+          <div class="callout callout-warning">
+            <strong>虛擬臨床欄位排除聲明：</strong> 雖然 <code>AD_ml_table.csv</code> 包含 15 個 <code>Sim_*</code> 模擬血液與生理數值欄位，本專案已於驗證腳本與訓練腳本中將其全數排除，確保模型僅使用真實 16S 菌相特徵。
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>16S 腸道微生物菌相分析與阿茲海默症研究平台 &bull; 資料來源：Zhuang et al. (2018), PRJNA554111</span>
+      <span>GitHub Pages 純靜態架構 &bull; ONNX Runtime Web 瀏覽器端即時推論</span>
+    </div>
+  </footer>
+
+  <!-- Offline / file:// fallback bundle alongside standard HTTP fetch -->
+  <script src="assets/data/bundle_data.js"></script>
+  <script src="js/predictor.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
